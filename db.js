@@ -1,0 +1,43 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+import { getDatabase, ref, get, set, remove, onValue, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js";
+import { DATABASE_URL } from "./config.js";
+
+const db = getDatabase(initializeApp({ databaseURL: DATABASE_URL }));
+const game = key => ref(db, "games/" + key);
+const norm = g => { if (g) { g.players ||= {}; g.chips ||= {}; } return g; };
+
+export const newId = () => crypto.randomUUID().slice(0, 8);
+
+// A game is stored under the hash of its password, so it can't be found without it.
+async function gameKey(id, pw) {
+  const data = new TextEncoder().encode(id + ":" + pw.trim().toLowerCase());
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return [...hash].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export const watchLobby = cb => onValue(ref(db, "lobby"), s => cb(s.val() || {}));
+export const watchGame = (key, cb) => onValue(game(key), s => cb(norm(s.val())));
+export const watchConnection = cb => onValue(ref(db, ".info/connected"), s => cb(s.val()));
+
+export async function createGame(name, pw, start) {
+  const id = newId(), key = await gameKey(id, pw);
+  await set(game(key), { name, start, round: 1 });
+  await set(ref(db, "lobby/" + id), { name, created: serverTimestamp() });
+  return { id, key };
+}
+
+export async function findGame(id, pw) {
+  const key = await gameKey(id, pw), g = norm((await get(game(key))).val());
+  return g && { key, g };
+}
+
+export async function endGame(id, key) {
+  await remove(ref(db, "lobby/" + id));
+  await remove(game(key));
+}
+
+// fn edits the game in place; returning false cancels the change.
+export async function change(key, fn) {
+  const r = await runTransaction(game(key), g => g && (fn(norm(g)) === false ? undefined : g));
+  return r.committed;
+}

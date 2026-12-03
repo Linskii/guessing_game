@@ -1,0 +1,6 @@
+{
+  "rules": {
+    "lobby": { ".read": true, "$id": { ".write": true } },
+    "games": { "$key": { ".read": "$key.length == 64", ".write": "$key.length == 64" } }
+  }
+}
