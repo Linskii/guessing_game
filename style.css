@@ -108,7 +108,7 @@ dialog h3{margin:14px 0 8px;font-size:16px}
 .clock b{font-weight:800;font-size:clamp(72px,24vw,120px);line-height:1;letter-spacing:-.03em}
 .clock span{color:#e9efe9b3}
 .typing .clock{display:flex}
-.typing #pile,.typing .pot,.typing .tray,.typing .money,.typing .coins,.typing .acts{display:none}
+.typing #pile,.typing .pot,.typing .tray,.typing .own,.typing .coins,.typing .acts{display:none}
 .play:not(.typing) .guess{display:none}
 .typing .mine{justify-content:flex-start;gap:16px}
 .typing .guess input{min-height:64px;font-size:22px}
@@ -128,6 +128,14 @@ dialog h3{margin:14px 0 8px;font-size:16px}
 .stage button{padding:0;display:flex;align-items:flex-end;justify-content:center}
 .stage svg{width:100%;max-width:62px;height:56px;overflow:visible}
 .go:enabled{background:var(--ink);color:#0f3a2a;border-color:transparent!important}
+.own{display:flex;align-items:center;gap:12px}
+.own .money{flex:1}
+.mytip{flex:1;align-self:stretch;min-height:64px;padding:6px 10px;border:1px solid var(--line);border-radius:14px;background:#ffffff0d}
+.mytip span{display:block;font-size:13px;color:var(--mute)}
+.mytip b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;font-size:22px;font-weight:800;line-height:1.15}
+.mytip.long b{font-size:14px;-webkit-line-clamp:4}
+.row small{grid-column:1/-1;margin-top:-10px;padding-bottom:8px;font-size:15px;color:var(--gold);overflow-wrap:anywhere}
+.picks small{display:block;font-size:14px;font-weight:500;opacity:.85;overflow-wrap:anywhere}
 .foot{display:flex;justify-content:space-between}
 .foot button{color:var(--mute);font-size:13px;min-height:32px;padding:0 4px;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hint{font-size:13px;color:var(--mute);margin:6px 0}

@@ -1,4 +1,4 @@
-import { change, endGame, now } from "./db.js";
+import { change, endGame, now, watchTips } from "./db.js";
 import * as L from "./logic.js";
 import { QUESTIONS as R } from "./questions.js";
 import { esc, num } from "./util.js";
@@ -28,7 +28,7 @@ export function hostView(root, session, leave) {
 <dialog id="sheet"></dialog></div>`;
   const $ = x => root.querySelector("#" + x);
   const edit = fn => change(key, fn);
-  let g, sheet = null, sel = null, flipped = -1, drawn = "";
+  let g, tips = {}, sheet = null, sel = null, flipped = -1, drawn = "";
   const q = () => g.q || 0;
   const guessing = () => g.street === 0 && now() < g.until;
   const waiting = () => L.playing(g) && !g.turn && !guessing() && L.contenders(g).length > 1 && g.street < 3;
@@ -72,6 +72,7 @@ export function hostView(root, session, leave) {
   addEventListener("keydown", keys);
 
   // ---- Players, seat order and money
+  const tip = id => tips[id]?.round === g.round && tips[id].text ? `<small>${esc(tips[id].text)}</small>` : "";
   function status(p) {
     if (!L.playing(g)) return p.money ? "" : "pleite";
     if (p.folded) return p.money || p.in ? "raus" : "pleite";
@@ -87,7 +88,7 @@ export function hostView(root, session, leave) {
     const at = ps.findIndex(p => p.id === sel);
     const gap = i => sel && i !== at && i !== at + 1 ? `<button class="gap" data-to="${i}">hierhin setzen</button>` : "";
     $("players").innerHTML = ps.map((p, i) => p.gone ? "" : `${gap(i)}<button class="row${p.folded && L.playing(g) ? " out" : ""}${p.id === sel ? " sel" : ""}" data-p="${p.id}">
-<span>${esc(p.name)}${p.id === sb ? " <i>SB</i>" : p.id === bb ? " <i>BB</i>" : ""}</span><em>${status(p)}</em><b>${num(p.money)}</b></button>
+<span>${esc(p.name)}${p.id === sb ? " <i>SB</i>" : p.id === bb ? " <i>BB</i>" : ""}</span><em>${status(p)}</em><b>${num(p.money)}</b>${tip(p.id)}</button>
 ${p.id === sel ? `<button class="wide" data-a="tools">Geld, passen, entfernen …</button>` : ""}`).join("") + gap(ps.length)
       || `<p class="empty">Noch niemand da. Das Spiel steht jetzt auf der Startseite.</p>`;
     for (const k of ["small", "big", "secs"]) if (document.activeElement !== $(k)) $(k).value = g[k];
@@ -138,7 +139,7 @@ ${L.playing(g) ? `<button class="wide" data-a="fold">${p.folded ? "Wieder reinho
       if (sheet.seen !== seen) sheet = { seen, picks: ps.map(p => p.ids.length === 1 ? p.ids : []) };
       $("sheet").innerHTML = `<h2>Wer gewinnt?</h2>
 ${ps.map((p, i) => p.ids.length === 1 && i ? `<p class="backto">${num(p.amount)} zurück an ${name(p.ids[0])}</p>` :
-        `<h3>${i ? "Side-Pot" : "Pott"} ${num(p.amount)}</h3><div class="picks">${p.ids.map(x => `<button data-i="${i}" data-w="${x}" aria-pressed="${sheet.picks[i].includes(x)}">${name(x)}</button>`).join("")}</div>`).join("")}
+        `<h3>${i ? "Side-Pot" : "Pott"} ${num(p.amount)}</h3><div class="picks">${p.ids.map(x => `<button data-i="${i}" data-w="${x}" aria-pressed="${sheet.picks[i].includes(x)}">${name(x)}${tip(x)}</button>`).join("")}</div>`).join("")}
 <button class="wide main" data-a="payout"${sheet.picks.every(x => x.length) ? "" : " disabled"}>Auszahlen</button>
 <button class="wide" data-a="close">Abbrechen</button>`;
     }
@@ -193,9 +194,10 @@ ${ps.map((p, i) => p.ids.length === 1 && i ? `<p class="backto">${num(p.amount)}
   };
 
   const draw = () => { drawQuestion(); drawPlayers(); drawBar(); if (sheet) drawSheet(); };
+  const offTips = watchTips(key, t => { tips = t; if (g) { drawPlayers(); if (sheet) drawSheet(); } });
   let typing = false;
   const timer = setInterval(() => { if (g && (guessing() || typing)) { typing = guessing(); draw(); } }, 250);
   const update = state => { g = state; if (sel && !g.players[sel]) sel = null; draw(); };
-  update.stop = () => { removeEventListener("keydown", keys); clearInterval(timer); };
+  update.stop = () => { removeEventListener("keydown", keys); clearInterval(timer); offTips(); };
   return update;
 }

@@ -24,6 +24,11 @@ export const watchLobby = cb => onValue(ref(db, "lobby"), s => cb(s.val() || {})
 export const watchGame = (key, cb) => onValue(game(key), s => cb(norm(s.val())));
 export const watchConnection = cb => onValue(ref(db, ".info/connected"), s => cb(s.val()));
 
+// Guesses are stored apart from the game, so the other players' phones never load them.
+const tipsPath = key => "games/" + [...key].reverse().join("");
+export const sendTip = (key, pid, round, text) => set(ref(db, `${tipsPath(key)}/${pid}`), { round, text });
+export const watchTips = (key, cb) => onValue(ref(db, tipsPath(key)), s => cb(s.val() || {}));
+
 export async function createGame(name, pw, hostPw, start) {
   const id = newId(), key = await gameKey(id, pw), hostKey = await gameKey(id + ":host", hostPw);
   await set(game(key), { name, start, round: 0, q: 0, small: 5, big: 10, secs: 60 });
@@ -46,6 +51,7 @@ export async function findHost(id, pw) {
 export async function endGame({ id, key, hostKey }) {
   await remove(ref(db, "lobby/" + id));
   if (hostKey) await remove(game(hostKey));
+  await remove(ref(db, tipsPath(key)));
   await remove(game(key));
 }
 

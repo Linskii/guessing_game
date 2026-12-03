@@ -1,4 +1,4 @@
-import { change, now } from "./db.js";
+import { change, now, sendTip } from "./db.js";
 import { CHIPS, list, potTotal, toCall, bet, fold, sum } from "./logic.js";
 import { COLOR, drawPot, stack } from "./pot.js";
 import { esc, num } from "./util.js";
@@ -18,19 +18,23 @@ export function playerView(root, { key, pid }, leave) {
     <div class="meter"><i id="meter"></i></div>
     <div class="stage" id="stage"></div>
   </div>
-  <div class="money"><b id="money"></b><span id="stake"></span></div>
+  <div class="own"><div class="money"><b id="money"></b><span id="stake"></span></div><button class="mytip" id="show"></button></div>
   <div class="coins">${CHIPS.map(v => `<button class="coin" data-v="${v}" style="--c:${COLOR[v]};--i:${v === 100 ? "#26443a" : "#fff"}">${v}</button>`).join("")}</div>
   <div class="acts"><button data-a="fold">Passen</button><button data-a="allin">All-in</button><button data-a="go" class="go" id="go"></button></div>
-  <div class="foot"><button id="show"></button><button data-a="leave">Verlassen</button></div>
+  <div class="foot"><button data-a="leave">Verlassen</button></div>
 </section></div>`;
   const $ = id => root.querySelector("#" + id);
   let g, me, staged = {}, shown = true, myTurn = false, typed = false, dropped = 0;
 
-  // The guess never leaves this phone and is fixed when the timer runs out.
+  // Only the game master sees the guess. It is fixed when the timer runs out.
   const guessing = () => g.street === 0 && now() < g.until;
   const tipKey = () => `tip-${key}-${g.round}`;
   const tip = () => localStorage.getItem(tipKey()) || "";
-  $("tip").oninput = e => { if (guessing()) localStorage.setItem(tipKey(), e.target.value); };
+  $("tip").oninput = e => { 
+    if (!guessing()) return;
+    localStorage.setItem(tipKey(), e.target.value);
+    sendTip(key, pid, g.round, e.target.value);
+  };
   $("guess").onsubmit = e => { e.preventDefault(); $("tip").blur(); };
   $("eye").onclick = $("show").onclick = () => { shown = !shown; draw(); };
 
@@ -53,7 +57,8 @@ export function playerView(root, { key, pid }, leave) {
       $("eye").textContent = shown ? "Verdecken" : "Zeigen";
     } else if (document.activeElement === $("tip")) $("tip").blur();
     $("show").hidden = typing || !tip();
-    $("show").textContent = shown ? `Tipp: ${tip()}` : "Tipp zeigen";
+    $("show").classList.toggle("long", shown && tip().length > 18);
+    $("show").innerHTML = `<span>Dein Tipp</span><b>${shown ? esc(tip()) : "Zeigen"}</b>`;
 
     // Others in seat order, starting with the player after me.
     const ps = list(g).filter(p => !p.gone), at = ps.findIndex(p => p.id === pid);
