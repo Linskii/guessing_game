@@ -23,6 +23,14 @@ function chip(v, x, y, delay) {
 </g>`;
 }
 
+// A single stack for the betting tray, with a count once it gets tall.
+export function stack(v, n, drop) {
+  let out = `<ellipse cx="34" cy="49" rx="${RX + 2}" ry="${RY + 1}" fill="#000" opacity=".3"/>`;
+  for (let i = 0; i < Math.min(n, 4); i++) out += chip(v, 32, 41 - i * H, drop && i === Math.min(n, 4) - 1 ? 0 : -1);
+  if (n > 1) out += `<text x="32" y="${46 - Math.min(n, 4) * H}" text-anchor="middle" font-weight="800" font-size="13" fill="${v === 100 ? "#26443a" : "#fff"}">×${n}</text>`;
+  return `<svg viewBox="0 0 64 62" aria-hidden="true">${out}</svg>`;
+}
+
 // Draws the chips as stacks; chips that weren't there last time drop in.
 export function drawPot(svg, chips) {
   const before = svg.chips || chips, stacks = [];

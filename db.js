@@ -6,6 +6,11 @@ const db = getDatabase(initializeApp({ databaseURL: DATABASE_URL }));
 const game = key => ref(db, "games/" + key);
 const norm = g => { if (g) { g.players ||= {}; g.chips ||= {}; } return g; };
 
+// Clock in sync with the database, so the guess timer ends at the same moment everywhere.
+let offset = 0;
+onValue(ref(db, ".info/serverTimeOffset"), s => offset = s.val() || 0);
+export const now = () => Date.now() + offset;
+
 export const newId = () => crypto.randomUUID().slice(0, 8);
 
 // A game is stored under the hash of its password, so it can't be found without it.
@@ -21,7 +26,7 @@ export const watchConnection = cb => onValue(ref(db, ".info/connected"), s => cb
 
 export async function createGame(name, pw, hostPw, start) {
   const id = newId(), key = await gameKey(id, pw), hostKey = await gameKey(id + ":host", hostPw);
-  await set(game(key), { name, start, round: 1, q: 0 });
+  await set(game(key), { name, start, round: 0, q: 0, small: 5, big: 10, secs: 60 });
   await set(game(hostKey), { key });
   await set(ref(db, "lobby/" + id), { name, created: serverTimestamp() });
   return { id, key, hostKey };

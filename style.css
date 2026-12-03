@@ -38,14 +38,11 @@ summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-item
 .pot{text-align:center;padding-top:10px}
 .pot b{display:block;font-weight:800;font-size:40px;line-height:1}
 .pot span{font-size:14px;color:#e9efe9b3}
-.top{position:relative;flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}
-.mine{background:var(--dark);padding:14px 16px calc(6px + env(safe-area-inset-bottom));min-height:50dvh;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
-#tip:read-only{border-color:transparent}
+.mine{background:var(--dark);padding:12px 16px calc(4px + env(safe-area-inset-bottom));min-height:50dvh;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 .guess{display:flex;gap:8px}
 .guess button{flex:none;min-height:50px;padding:0 10px;color:var(--mute);font-size:14px}
-.guess.hid button{flex:1;border:1px dashed var(--line);border-radius:12px}
 .money{text-align:center}
-.money b{display:block;font-weight:800;font-size:56px;line-height:1;letter-spacing:-.02em}
+.money b{display:block;font-weight:800;font-size:44px;line-height:1;letter-spacing:-.02em}
 .money span{font-size:14px;color:var(--mute)}
 .coins{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:400px;width:100%;margin:0 auto}
 .coin{aspect-ratio:1;border-radius:50%;padding:0;background:var(--c);color:var(--i);font-weight:800;font-size:18px;position:relative;transition:transform .1s}
@@ -53,13 +50,6 @@ summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-item
 .coin:active:enabled{transform:scale(.93)}
 .acts{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px}
 .acts button{min-height:50px;border-radius:12px;border:1px solid var(--line);font-weight:700;font-size:15px;padding:0 4px}
-.leave{align-self:center;color:var(--mute);font-size:12px;min-height:32px;padding:0 12px}
-.ask{position:absolute;inset:-4px;align-content:center;background:#22332c;border-radius:16px;padding:12px 16px;display:grid;grid-template-columns:1fr 1.6fr;gap:10px;}
-.ask p{grid-column:1/-1;margin:0;text-align:center}
-.ask b{display:block;font-weight:800;font-size:22px;line-height:1.2}
-.ask span{font-size:14px;color:var(--mute)}
-.ask button{min-height:54px;border-radius:12px;font-weight:700;background:#ffffff14}
-.ask .go{background:var(--ink);color:#0f3a2a;font-size:18px}
 
 /* Game master */
 .host{max-width:1120px;margin:0 auto;padding:18px max(14px,2.5vw) 110px}
@@ -110,5 +100,43 @@ dialog h3{margin:14px 0 8px;font-size:16px}
 .wide.main{background:var(--ink);color:#0f3a2a;margin-top:16px}
 .warn{color:var(--gold);margin:0 0 8px;font-size:15px}
 .backto{color:var(--mute);margin:12px 0 0}
-@media(max-height:700px){.money b{font-size:42px}.pot b{font-size:32px}.mine{gap:6px}}
+@media(max-height:700px){.money b{font-size:34px}.stage{height:48px}.stage svg{height:48px}.need{min-height:34px}.pot b{font-size:32px}.mine{gap:6px}}
 @media(prefers-reduced-motion:reduce){.drop,.fx{animation:none}}
+
+/* Turns, tray, timer */
+.clock{flex:1;display:none;flex-direction:column;align-items:center;justify-content:center}
+.clock b{font-weight:800;font-size:clamp(72px,24vw,120px);line-height:1;letter-spacing:-.03em}
+.clock span{color:#e9efe9b3}
+.typing .clock{display:flex}
+.typing #pile,.typing .pot,.typing .tray,.typing .money,.typing .coins,.typing .acts{display:none}
+.play:not(.typing) .guess{display:none}
+.typing .mine{justify-content:flex-start;gap:16px}
+.typing .guess input{min-height:64px;font-size:22px}
+.masked{-webkit-text-security:disc;text-security:disc}
+.others .now{color:var(--gold)}
+.others .now b{color:var(--gold);font-weight:800}
+.tray{border:1px dashed var(--line);border-radius:14px;padding:8px 10px 6px;transition:border-color .2s,background .2s}
+.turn .tray{border:1px solid var(--gold);background:#e5b94a12}
+.need{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px}
+.need p{margin:0;font-size:14px;color:var(--mute);line-height:1.25}
+.need p b{display:block;font-size:16px;color:var(--ink)}
+.turn .need p b{color:var(--gold)}
+.need button{flex:none;min-height:40px;padding:0 12px;border-radius:10px;background:#ffffff14;font-weight:700;font-size:14px}
+.meter{height:4px;border-radius:2px;background:#ffffff1a;margin:6px 0 2px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--gold);transition:width .2s}
+.stage{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;max-width:400px;margin:0 auto;height:56px}
+.stage button{padding:0;display:flex;align-items:flex-end;justify-content:center}
+.stage svg{width:100%;max-width:62px;height:56px;overflow:visible}
+.go:enabled{background:var(--ink);color:#0f3a2a;border-color:transparent!important}
+.foot{display:flex;justify-content:space-between}
+.foot button{color:var(--mute);font-size:13px;min-height:32px;padding:0 4px;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint{font-size:13px;color:var(--mute);margin:6px 0}
+.row i{font-style:normal;font-size:11px;font-weight:800;color:var(--gold);border:1px solid #e5b94a66;border-radius:5px;padding:0 4px;margin-left:4px;vertical-align:2px}
+.row.sel{background:#e5b94a1a;border-radius:10px;padding:0 8px;width:calc(100% + 16px);margin:0 -8px}
+.gap{width:100%;min-height:36px;margin:4px 0;border:1px dashed var(--gold);border-radius:10px;color:var(--gold);font-size:13px;font-weight:700}
+.bank .wide{margin:6px 0 4px}
+.set{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.set label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.set input{min-height:42px;padding:0 10px}
+.do{display:flex;gap:8px;flex:none}
+.ghost{background:#ffffff1f;color:var(--ink)}

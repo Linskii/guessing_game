@@ -62,10 +62,10 @@ function lobby() {
     if (host) return enter(found);
     const { key, g } = found;
     if (!name) return;
-    const same = Object.entries(g.players).find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
+    const same = Object.entries(g.players).find(([, p]) => !p.gone && p.name.toLowerCase() === name.toLowerCase());
     if (same && !confirm(`${same[1].name} spielt schon mit. Bist du das?`)) return;
     const pid = same ? same[0] : newId();
-    if (!same) await change(key, s => { s.players[pid] = { name, money: s.start, in: 0, folded: false, joined: Date.now() }; });
+    if (!same) await change(key, s => { s.players[pid] = { name, money: s.start, in: 0, folded: s.street != null, seat: Date.now() }; });
     localStorage.setItem("name", name);
     enter({ id, key, pid });
   };

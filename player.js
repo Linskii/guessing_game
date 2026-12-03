@@ -1,97 +1,125 @@
-import { change } from "./db.js";
-import { CHIPS, list, potTotal, toCall, toChips, bet, revealed } from "./logic.js";
-import { COLOR, drawPot } from "./pot.js";
+import { change, now } from "./db.js";
+import { CHIPS, list, potTotal, toCall, bet, fold, sum } from "./logic.js";
+import { COLOR, drawPot, stack } from "./pot.js";
 import { esc, num } from "./util.js";
 
 export function playerView(root, { key, pid }, leave) {
-  root.innerHTML = `<div class="play">
+  root.innerHTML = `<div class="play" id="play">
 <section class="table">
   <div class="others" id="others"></div>
+  <div class="clock"><b id="clock"></b><span>Tipp abgeben</span></div>
   <svg id="pile" viewBox="0 0 320 178" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
   <div class="pot"><b id="pot">0</b><span id="last"></span></div>
 </section>
 <section class="mine">
-  <div class="top"><form class="guess" id="guess">
-    <input id="tip" placeholder="Dein Tipp" autocomplete="off" maxlength="60" aria-label="Dein Tipp">
-    <button id="eye"></button>
-  </form>
+  <form class="guess" id="guess"><input id="tip" placeholder="Dein Tipp" autocomplete="off" maxlength="60" aria-label="Dein Tipp"><button type="button" id="eye">Verdecken</button></form>
+  <div class="tray" id="tray">
+    <div class="need"><p><b id="who"></b><span id="need"></span></p><button data-a="fill" id="fill"></button></div>
+    <div class="meter"><i id="meter"></i></div>
+    <div class="stage" id="stage"></div>
+  </div>
   <div class="money"><b id="money"></b><span id="stake"></span></div>
-  <div class="ask" id="ask" hidden><p><b id="askT"></b><span id="askS"></span></p><button data-a="no">Abbrechen</button><button data-a="ok" class="go">OK</button></div></div>
   <div class="coins">${CHIPS.map(v => `<button class="coin" data-v="${v}" style="--c:${COLOR[v]};--i:${v === 100 ? "#26443a" : "#fff"}">${v}</button>`).join("")}</div>
-  <div class="acts"><button data-a="fold">Passen</button><button data-a="allin">All-in</button><button data-a="call" id="call"></button></div>
-  <button class="leave" data-a="leave">Verlassen</button>
+  <div class="acts"><button data-a="fold">Passen</button><button data-a="allin">All-in</button><button data-a="go" class="go" id="go"></button></div>
+  <div class="foot"><button id="show"></button><button data-a="leave">Verlassen</button></div>
 </section></div>`;
   const $ = id => root.querySelector("#" + id);
-  let g, me, pending = null, shown = false;
+  let g, me, staged = {}, shown = true, myTurn = false, typed = false, dropped = 0;
 
-  // The guess never leaves this phone. It is fixed once the first hint is out.
-  const tipKey = () => `tip-${key}-${g.q || 0}`;
-  function drawGuess() {
-    const tip = localStorage.getItem(tipKey()) || "", hide = !!tip && !shown, fixed = revealed(g) > 0;
-    $("guess").classList.toggle("hid", hide);
-    $("tip").hidden = hide;
-    $("tip").readOnly = fixed;
-    $("tip").placeholder = fixed ? "Kein Tipp abgegeben" : "Dein Tipp";
-    $("eye").hidden = !tip;
-    $("eye").textContent = hide ? "Tipp verdeckt · zum Zeigen tippen" : "Verdecken";
-    if ($("tip").value !== tip) $("tip").value = tip;
-  }
-  $("tip").oninput = e => { shown = true; if (!revealed(g)) localStorage.setItem(tipKey(), e.target.value); drawGuess(); };
-  $("guess").onsubmit = e => { e.preventDefault(); shown = $("guess").classList.contains("hid"); $("tip").blur(); drawGuess(); };
+  // The guess never leaves this phone and is fixed when the timer runs out.
+  const guessing = () => g.street === 0 && now() < g.until;
+  const tipKey = () => `tip-${key}-${g.round}`;
+  const tip = () => localStorage.getItem(tipKey()) || "";
+  $("tip").oninput = e => { if (guessing()) localStorage.setItem(tipKey(), e.target.value); };
+  $("guess").onsubmit = e => { e.preventDefault(); $("tip").blur(); };
+  $("eye").onclick = $("show").onclick = () => { shown = !shown; draw(); };
 
   function draw() {
-    const need = toCall(g, pid), left = me.money - (pending?.amount || 0);
-    $("others").innerHTML = list(g).filter(p => p.id !== pid)
-      .map(p => `<span class="${p.folded ? "out" : ""}">${esc(p.name)} <b>${num(p.money)}</b></span>`).join("");
+    const typing = guessing(), need = toCall(g, pid), amount = sum(staged), turn = g.turn && g.players[g.turn];
+    const wasTurn = myTurn;
+    if (typed && !typing) shown = false;
+    typed = typing;
+    myTurn = !typing && g.turn === pid;
+    if (myTurn && !wasTurn) navigator.vibrate?.(200);
+    if (!myTurn) staged = {};
+    $("play").classList.toggle("typing", typing);
+    $("play").classList.toggle("turn", myTurn);
+
+    if (typing) {
+      const s = Math.ceil((g.until - now()) / 1000);
+      $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+      if (document.activeElement !== $("tip")) $("tip").value = tip();
+      $("tip").classList.toggle("masked", !shown);
+      $("eye").textContent = shown ? "Verdecken" : "Zeigen";
+    } else if (document.activeElement === $("tip")) $("tip").blur();
+    $("show").hidden = typing || !tip();
+    $("show").textContent = shown ? `Tipp: ${tip()}` : "Tipp zeigen";
+
+    // Others in seat order, starting with the player after me.
+    const ps = list(g).filter(p => !p.gone), at = ps.findIndex(p => p.id === pid);
+    $("others").innerHTML = [...ps.slice(at + 1), ...ps.slice(0, at)].map(p =>
+      `<span class="${p.folded && g.street != null ? "out" : ""}${p.id === g.turn && !typing ? " now" : ""}">${esc(p.name)} <b>${num(p.money)}</b></span>`).join("");
     $("pot").textContent = num(potTotal(g));
     $("last").textContent = g.last || "Pott";
-    $("money").textContent = num(me.money);
-    $("stake").textContent = me.folded ? "Raus bis zur nächsten Runde" : me.in ? `${num(me.in)} im Pott` : "Dein Geld";
-    root.querySelectorAll(".coin").forEach(b => b.disabled = me.folded || +b.dataset.v > left);
-    root.querySelector("[data-a=fold]").disabled = me.folded || !me.money;
-    root.querySelector("[data-a=allin]").disabled = me.folded || !me.money;
-    $("call").disabled = !need;
-    $("call").textContent = need ? `Mitgehen ${num(need)}` : "Nichts offen";
-    $("ask").hidden = !pending;
-    if (pending) {
-      $("askT").textContent = pending.fold ? "Diese Runde passen?" : `${num(pending.amount)} in den Pott?`;
-      $("askS").textContent = pending.fold ? "Dein Einsatz bleibt im Pott" : `Danach hast du noch ${num(left)}`;
-    }
+    $("money").textContent = num(me.money - amount);
+    $("stake").textContent = me.in ? `${num(me.in)} von dir im Pott` : "Dein Geld";
+
+    let who, text = "";
+    if (g.street == null) [who, text] = ["Gleich geht's los", "Die Spielleitung startet die Runde"];
+    else if (me.folded) [who, text] = ["Raus", "Ab der nächsten Runde bist du wieder dabei"];
+    else if (myTurn) {
+      who = "Du bist dran";
+      text = amount < need ? `Noch ${num(need - amount)} zum Mitgehen` : !need ? (amount ? `Du erhöhst um ${num(amount)}` : "Checken oder erhöhen") : amount > need ? `Mitgehen und um ${num(amount - need)} erhöhen` : "Genau richtig zum Mitgehen";
+    } else if (turn) [who, text] = [`${turn.name} ist dran`, need ? `Dir fehlen ${num(need)} zum Mitgehen` : ""];
+    else [who, text] = ["Setzrunde vorbei", "Gleich kommt der nächste Hinweis"];
+    $("who").textContent = who;
+    $("need").textContent = text;
+    $("meter").parentElement.hidden = !need;
+    $("meter").style.width = Math.min(100, amount / need * 100) + "%";
+    $("fill").hidden = !myTurn || amount >= need;
+    $("fill").textContent = `${num(need - amount)} auffüllen`;
+    $("stage").innerHTML = CHIPS.map(v => staged["c" + v]
+      ? `<button data-out="${v}" aria-label="${v} zurücknehmen">${stack(v, staged["c" + v], dropped === v)}</button>` : "<i></i>").join("");
+    dropped = 0;
+
+    root.querySelectorAll(".coin").forEach(b => b.disabled = !myTurn || +b.dataset.v > me.money - amount);
+    root.querySelector("[data-a=fold]").disabled = !myTurn;
+    root.querySelector("[data-a=allin]").disabled = !myTurn || amount === me.money;
+    const ok = amount >= need || amount === me.money;
+    $("go").disabled = !myTurn || !ok;
+    $("go").textContent = !ok ? `Noch ${num(need - amount)}` : !amount ? "Checken" : amount === me.money ? `All-in ${num(amount)}` : `${num(amount)} setzen`;
   }
 
-  const ask = (amount, chips = toChips(amount)) => pending = { amount, chips, round: g.round };
+  // Fills the tray up to `target` with as few chips as possible.
+  function fillTo(target) {
+    for (const v of [...CHIPS].reverse())
+      while (sum(staged) + v <= target) staged["c" + v] = (staged["c" + v] || 0) + 1;
+  }
 
   root.querySelector(".mine").onclick = e => {
     const b = e.target.closest("button");
-    if (!b || b.disabled || b.id === "eye") return;
-    const v = +b.dataset.v, a = b.dataset.a;
-    if (v) {
-      const p = pending?.chips ? pending : { amount: 0, chips: {} };
-      ask(p.amount + v, { ...p.chips, ["c" + v]: (p.chips["c" + v] || 0) + 1 });
-    }
-    if (a === "allin") ask(me.money);
-    if (a === "call") ask(toCall(g, pid));
-    if (a === "fold") pending = { fold: true, round: g.round };
-    if (a === "leave" && confirm("Spiel verlassen? Dein Geld bleibt gespeichert.")) return leave();
-    if (a === "no") pending = null;
-    if (a === "ok") {
-      const p = pending;
-      pending = null;
-      change(key, s => p.fold
-        ? (s.round === p.round && s.players[pid] ? void (s.players[pid].folded = true) : false)
-        : bet(s, pid, p.amount, p.chips, p.round));
-    }
+    if (!b || b.disabled || !myTurn) return;
+    const { v, out, a } = b.dataset;
+    if (v) { staged["c" + v] = (staged["c" + v] || 0) + 1; dropped = +v; }
+    if (out && !--staged["c" + out]) delete staged["c" + out];
+    if (a === "fill") fillTo(toCall(g, pid));
+    if (a === "allin") { staged = {}; fillTo(me.money); }
+    if (a === "fold" && confirm("Diese Runde passen? Dein Einsatz bleibt im Pott.")) change(key, s => s.turn === pid ? fold(s, pid) : false);
+    if (a === "go") { const chips = staged; staged = {}; change(key, s => bet(s, pid, chips)); }
     draw();
   };
+  root.querySelector("[data-a=leave]").onclick = () => confirm("Spiel verlassen? Dein Geld bleibt gespeichert.") && leave();
 
-  return state => {
-    if (!state.players[pid]) return leave();
-    if (g && g.q !== state.q) shown = false;
+  const timer = setInterval(() => { if (g && (guessing() || typed)) draw(); }, 250);
+
+  const update = state => {
+    me = state.players[pid];
+    if (!me || me.gone) return leave();
+    if (g && g.round !== state.round) shown = true;
     g = state;
-    me = g.players[pid];
-    if (pending && (pending.round !== g.round || me.folded || pending.amount > me.money)) pending = null;
     draw();
-    drawGuess();
     drawPot($("pile"), g.chips);
   };
+  update.stop = () => clearInterval(timer);
+  return update;
 }
