@@ -19,11 +19,12 @@ export const watchLobby = cb => onValue(ref(db, "lobby"), s => cb(s.val() || {})
 export const watchGame = (key, cb) => onValue(game(key), s => cb(norm(s.val())));
 export const watchConnection = cb => onValue(ref(db, ".info/connected"), s => cb(s.val()));
 
-export async function createGame(name, pw, start) {
-  const id = newId(), key = await gameKey(id, pw);
-  await set(game(key), { name, start, round: 1 });
+export async function createGame(name, pw, hostPw, start) {
+  const id = newId(), key = await gameKey(id, pw), hostKey = await gameKey(id + ":host", hostPw);
+  await set(game(key), { name, start, round: 1, q: 0 });
+  await set(game(hostKey), { key });
   await set(ref(db, "lobby/" + id), { name, created: serverTimestamp() });
-  return { id, key };
+  return { id, key, hostKey };
 }
 
 export async function findGame(id, pw) {
@@ -31,8 +32,15 @@ export async function findGame(id, pw) {
   return g && { key, g };
 }
 
-export async function endGame(id, key) {
+// The game master password leads to a small entry that points to the game.
+export async function findHost(id, pw) {
+  const hostKey = await gameKey(id + ":host", pw), entry = (await get(game(hostKey))).val();
+  return entry && { id, key: entry.key, hostKey };
+}
+
+export async function endGame({ id, key, hostKey }) {
   await remove(ref(db, "lobby/" + id));
+  if (hostKey) await remove(game(hostKey));
   await remove(game(key));
 }
 

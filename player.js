@@ -1,5 +1,5 @@
 import { change } from "./db.js";
-import { CHIPS, list, potTotal, toCall, toChips, bet } from "./logic.js";
+import { CHIPS, list, potTotal, toCall, toChips, bet, revealed } from "./logic.js";
 import { COLOR, drawPot } from "./pot.js";
 import { esc, num } from "./util.js";
 
@@ -24,17 +24,19 @@ export function playerView(root, { key, pid }, leave) {
   const $ = id => root.querySelector("#" + id);
   let g, me, pending = null, shown = false;
 
-  // The guess never leaves this phone.
-  const tipKey = () => `tip-${key}-${g.round}`;
+  // The guess never leaves this phone. It is fixed once the first hint is out.
+  const tipKey = () => `tip-${key}-${g.q || 0}`;
   function drawGuess() {
-    const tip = localStorage.getItem(tipKey()) || "", hide = !!tip && !shown;
+    const tip = localStorage.getItem(tipKey()) || "", hide = !!tip && !shown, fixed = revealed(g) > 0;
     $("guess").classList.toggle("hid", hide);
     $("tip").hidden = hide;
+    $("tip").readOnly = fixed;
+    $("tip").placeholder = fixed ? "Kein Tipp abgegeben" : "Dein Tipp";
     $("eye").hidden = !tip;
     $("eye").textContent = hide ? "Tipp verdeckt · zum Zeigen tippen" : "Verdecken";
     if ($("tip").value !== tip) $("tip").value = tip;
   }
-  $("tip").oninput = e => { shown = true; localStorage.setItem(tipKey(), e.target.value); drawGuess(); };
+  $("tip").oninput = e => { shown = true; if (!revealed(g)) localStorage.setItem(tipKey(), e.target.value); drawGuess(); };
   $("guess").onsubmit = e => { e.preventDefault(); shown = $("guess").classList.contains("hid"); $("tip").blur(); drawGuess(); };
 
   function draw() {
@@ -84,7 +86,7 @@ export function playerView(root, { key, pid }, leave) {
 
   return state => {
     if (!state.players[pid]) return leave();
-    if (g && g.round !== state.round) shown = false;
+    if (g && g.q !== state.q) shown = false;
     g = state;
     me = g.players[pid];
     if (pending && (pending.round !== g.round || me.folded || pending.amount > me.money)) pending = null;

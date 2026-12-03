@@ -3,6 +3,9 @@ export const CHIPS = [5, 10, 25, 50, 100];
 export const list = g => Object.entries(g.players).map(([id, p]) => ({ id, ...p })).sort((a, b) => a.joined - b.joined);
 export const potTotal = g => list(g).reduce((s, p) => s + p.in, 0);
 
+// How many steps of the current question are revealed (hint 1, hint 2, answer).
+export const revealed = (g, q = g.q || 0) => g.lv?.["q" + q] || 0;
+
 export function toChips(amount) {
   const out = {};
   for (const v of [...CHIPS].reverse()) {

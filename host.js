@@ -1,11 +1,12 @@
 import { change, endGame } from "./db.js";
-import { list, potTotal, contenders, toCall, pots, payout, returnStake } from "./logic.js";
+import { list, potTotal, contenders, toCall, pots, payout, returnStake, revealed } from "./logic.js";
 import { QUESTIONS as R } from "./questions.js";
 import { esc, num } from "./util.js";
 
 const N = R.length, LABELS = ["Hinweis 1", "Hinweis 2", "Lösung"];
 
-export function hostView(root, { id, key }, leave) {
+export function hostView(root, session, leave) {
+  const { key } = session;
   root.innerHTML = `<div class="host">
 <header><h1>Duell um die Geld</h1><div class="prog" id="prog"></div></header>
 <nav class="chips" id="chips" aria-label="Fragen"></nav>
@@ -19,10 +20,10 @@ export function hostView(root, { id, key }, leave) {
 <dialog id="sheet"></dialog></div>`;
   const $ = x => root.querySelector("#" + x);
 
-  // ---- Questions (progress is kept on this device)
-  const store = "host-" + key;
-  let st = JSON.parse(localStorage.getItem(store) || "null") || { i: 0, lv: Array(N).fill(0) };
-  let flipped = -1;
+  let g, sheet = null;
+
+  // ---- Questions
+  let flipped = -1, drawn = "";
 
   function step(k, r, lv) {
     const open = lv > k, next = lv === k;
@@ -34,40 +35,40 @@ export function hostView(root, { id, key }, leave) {
   const round = (n, lv) => `<div class="bet${lv === n - 1 ? " on" : ""}">Setzrunde ${n}</div>`;
 
   function drawQuestion() {
-    const { i } = st, r = R[i], lv = st.lv[i];
-    $("chips").innerHTML = R.map((_, j) => `<button class="chip${j === i ? " cur" : st.lv[j] === 3 ? " done" : ""}" data-j="${j}" aria-label="Frage ${j + 1}">${j + 1}</button>`).join("");
+    const i = g.q || 0, r = R[i], lv = revealed(g), now = JSON.stringify([i, g.lv]);
+    if (now === drawn) return;
+    drawn = now;
+    $("chips").innerHTML = R.map((_, j) => `<button class="chip${j === i ? " cur" : revealed(g, j) === 3 ? " done" : ""}" data-j="${j}" aria-label="Frage ${j + 1}">${j + 1}</button>`).join("");
     $("card").innerHTML = `<p class="q">${esc(r.q)}</p>${round(1, lv)}${step(0, r, lv)}${round(2, lv)}${step(1, r, lv)}${round(3, lv)}${step(2, r, lv)}${round(4, lv)}
 <div class="tools"><button class="lnk" id="undo"${lv ? "" : " disabled"}>Letzten Schritt zudecken</button></div>`;
-    $("prog").textContent = `${st.lv.filter(x => x === 3).length} von ${N} gespielt`;
+    $("prog").textContent = `${R.filter((_, j) => revealed(g, j) === 3).length} von ${N} gespielt`;
     $("prev").disabled = i === 0;
     $("next").disabled = i === N - 1;
     const nav = $("chips"), cur = nav.querySelector(".cur");
     nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + 22;
     flipped = -1;
-    localStorage.setItem(store, JSON.stringify(st));
   }
-  const reveal = () => { if (st.lv[st.i] < 3) { flipped = st.lv[st.i]++; drawQuestion(); } };
-  const go = j => { if (R[j]) { st.i = j; drawQuestion(); scrollTo(0, 0); } };
+  const setStep = n => { const q = g.q || 0; change(key, s => { (s.lv ||= {})["q" + q] = n; }); };
+  const reveal = () => { const n = revealed(g); if (n < 3) { flipped = n; setStep(n + 1); } };
+  const go = j => { if (R[j]) { change(key, s => { s.q = j; }); scrollTo(0, 0); } };
 
   $("card").onclick = e => {
     const b = e.target.closest("button");
-    if (b?.id === "undo") { st.lv[st.i]--; drawQuestion(); }
-    else if (b && +b.dataset.k === st.lv[st.i]) reveal();
+    if (b?.id === "undo") setStep(revealed(g) - 1);
+    else if (b && +b.dataset.k === revealed(g)) reveal();
   };
   $("chips").onclick = e => { const b = e.target.closest(".chip"); if (b) go(+b.dataset.j); };
-  $("prev").onclick = () => go(st.i - 1);
-  $("next").onclick = () => go(st.i + 1);
+  $("prev").onclick = () => go((g.q || 0) - 1);
+  $("next").onclick = () => go((g.q || 0) + 1);
   const keys = e => {
     if ($("sheet").open || e.target.closest?.("button,input")) return;
     if (e.key === " ") { e.preventDefault(); reveal(); }
-    if (e.key === "ArrowRight") go(st.i + 1);
-    if (e.key === "ArrowLeft") go(st.i - 1);
+    if (e.key === "ArrowRight") go((g.q || 0) + 1);
+    if (e.key === "ArrowLeft") go((g.q || 0) - 1);
   };
   addEventListener("keydown", keys);
 
   // ---- Money
-  let g, sheet = null;
-
   function status(p) {
     if (p.folded) return "raus";
     if (!p.money) return p.in ? "all-in" : "pleite";
@@ -129,13 +130,12 @@ ${ps.map((p, i) => p.ids.length === 1 && i ? `<p class="backto">${num(p.amount)}
     else if (a === "kick") { if (confirm("Wirklich entfernen?")) change(key, s => s.players[who].in ? false : void delete s.players[who]); }
     else if (a === "close") sheet = null;
     else if (a === "leave") return leave();
-    else if (a === "end") { if (confirm("Spiel für alle beenden und löschen?")) endGame(id, key); return; }
+    else if (a === "end") { if (confirm("Spiel für alle beenden und löschen?")) endGame(session); return; }
     else return;
     drawSheet();
   };
 
-  drawQuestion();
-  const update = state => { g = state; drawMoney(); if (sheet) drawSheet(); };
+  const update = state => { g = state; drawQuestion(); drawMoney(); if (sheet) drawSheet(); };
   update.stop = () => removeEventListener("keydown", keys);
   return update;
 }

@@ -1,4 +1,4 @@
-import { watchLobby, watchGame, watchConnection, createGame, findGame, change, newId } from "./db.js";
+import { watchLobby, watchGame, watchConnection, createGame, findGame, findHost, change, newId } from "./db.js";
 import { playerView } from "./player.js";
 import { hostView } from "./host.js";
 import { esc } from "./util.js";
@@ -22,7 +22,9 @@ function lobby() {
 <div id="games"></div>
 <details><summary>Spiel erstellen</summary><form id="create">
 <input name="name" placeholder="Name des Spiels" required maxlength="30" autocomplete="off">
-<input name="pw" placeholder="Passwort" required autocomplete="off" autocapitalize="none">
+<input name="pw" placeholder="Passwort für Mitspieler" required autocomplete="off" autocapitalize="none">
+<input name="hostPw" placeholder="Passwort für die Spielleitung" required autocomplete="off" autocapitalize="none">
+<p class="err" hidden>Bitte zwei verschiedene Passwörter nehmen.</p>
 <label>Startgeld <input name="start" type="number" inputmode="numeric" value="1000" min="5" step="5" required></label>
 <button class="btn">Erstellen</button></form></details></div>`;
   const games = root.querySelector("#games");
@@ -36,8 +38,8 @@ function lobby() {
     games.innerHTML = rows.map(([id, g]) => `<form data-id="${esc(id)}"><button type="button" class="game">${esc(g.name)}</button>
 <div class="join" hidden><input name="name" placeholder="Dein Name" maxlength="14" required autocomplete="off" value="${esc(localStorage.getItem("name") || "")}">
 <input name="pw" placeholder="Passwort" required autocomplete="off" autocapitalize="none">
-<p class="err" hidden>Das Passwort stimmt nicht.</p>
-<button class="btn">Mitspielen</button><button class="lnk" name="host" formnovalidate>Ich bin die Spielleitung</button></div></form>`).join("")
+<p class="err" hidden></p>
+<button class="btn">Mitspielen</button><button class="lnk" name="host" formnovalidate>Als Spielleitung öffnen</button></div></form>`).join("")
       || `<p class="empty">Gerade läuft kein Spiel.</p>`;
   });
 
@@ -52,11 +54,13 @@ function lobby() {
   games.onsubmit = async e => {
     e.preventDefault();
     const f = e.target, id = f.dataset.id, name = f.name.value.trim();
-    const found = await findGame(id, f.pw.value);
-    f.querySelector(".err").hidden = !!found;
+    const host = e.submitter?.name === "host", err = f.querySelector(".err");
+    const found = await (host ? findHost : findGame)(id, f.pw.value);
+    err.hidden = !!found;
+    err.textContent = host ? "Das ist nicht das Passwort der Spielleitung." : "Das Passwort stimmt nicht.";
     if (!found) return;
+    if (host) return enter(found);
     const { key, g } = found;
-    if (e.submitter?.name === "host") return enter({ id, key });
     if (!name) return;
     const same = Object.entries(g.players).find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
     if (same && !confirm(`${same[1].name} spielt schon mit. Bist du das?`)) return;
@@ -68,8 +72,9 @@ function lobby() {
 
   root.querySelector("#create").onsubmit = async e => {
     e.preventDefault();
-    const f = e.target;
-    enter(await createGame(f.name.value.trim(), f.pw.value, +f.start.value));
+    const f = e.target, same = f.pw.value.trim().toLowerCase() === f.hostPw.value.trim().toLowerCase();
+    f.querySelector(".err").hidden = !same;
+    if (!same) enter(await createGame(f.name.value.trim(), f.pw.value, f.hostPw.value, +f.start.value));
   };
 }
 

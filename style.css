@@ -40,6 +40,7 @@ summary{cursor:pointer;color:var(--mute);min-height:44px;display:flex;align-item
 .pot span{font-size:14px;color:#e9efe9b3}
 .top{position:relative;flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:10px}
 .mine{background:var(--dark);padding:14px 16px calc(6px + env(safe-area-inset-bottom));min-height:50dvh;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
+#tip:read-only{border-color:transparent}
 .guess{display:flex;gap:8px}
 .guess button{flex:none;min-height:50px;padding:0 10px;color:var(--mute);font-size:14px}
 .guess.hid button{flex:1;border:1px dashed var(--line);border-radius:12px}
